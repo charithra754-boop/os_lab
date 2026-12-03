@@ -207,31 +207,34 @@ implement first-come, first-served (fcfs) cpu scheduling algorithm.
 ```c
 #include <stdio.h>
 
-struct p { int id, at, bt; };
-
 int main() {
-    int n, t = 0;
+    int n, done = 0, t = 0;
     float st = 0, sw = 0;
     printf("n: ");
     scanf("%d", &n);
-    struct p a[n], s;
+    int at[n], bt[n], rt[n], ct[n];
     for (int i = 0; i < n; i++) {
-        a[i].id = i + 1;
         printf("p%d at bt: ", i + 1);
-        scanf("%d%d", &a[i].at, &a[i].bt);
+        scanf("%d%d", &at[i], &bt[i]);
+        rt[i] = bt[i];
     }
-    for (int i = 0; i < n - 1; i++)
-        for (int j = i + 1; j < n; j++)
-            if (a[i].at > a[j].at || (a[i].at == a[j].at && a[i].id > a[j].id))
-                s = a[i], a[i] = a[j], a[j] = s;
+    while (done < n) {
+        int idx = -1;
+        for (int i = 0; i < n; i++)
+            if (rt[i] > 0 && at[i] <= t && (idx < 0 || at[i] < at[idx]))
+                idx = i;
+        if (idx < 0) { t++; continue; }
+        int d = rt[idx];
+        t += d;
+        rt[idx] -= d;
+        if (rt[idx] == 0) { ct[idx] = t; done++; }
+    }
     printf("pid\tat\tbt\tct\ttat\twt\n");
     for (int i = 0; i < n; i++) {
-        if (t < a[i].at) t = a[i].at;
-        t += a[i].bt;
-        int tat = t - a[i].at, wt = tat - a[i].bt;
+        int tat = ct[i] - at[i], wt = tat - bt[i];
         st += tat;
         sw += wt;
-        printf("%d\t%d\t%d\t%d\t%d\t%d\n", a[i].id, a[i].at, a[i].bt, t, tat, wt);
+        printf("%d\t%d\t%d\t%d\t%d\t%d\n", i + 1, at[i], bt[i], ct[i], tat, wt);
     }
     printf("avg tat: %.2f\navg wt: %.2f\n", st / n, sw / n);
 }
@@ -243,9 +246,9 @@ gcc q3_fcfs.c -o q3 && ./q3
 ```
 
 ### detailed explanation
-- **sorting by arrival time**: processes are sorted in ascending order of `at`, breaking ties by original `id` (`a[i].at == a[j].at && a[i].id > a[j].id`) so fcfs runs accurately even if input is unsorted.
-- **idle time handling**: `if (t < a[i].at) t = a[i].at;` fast-forwards the cpu clock `t` to the next arrival when the cpu is idle.
-- **non-preemptive execution**: each process runs to completion (`t += a[i].bt`), making its completion time `ct = t`.
+- **no `struct` or sorting needed**: among unfinished (`rt[i] > 0`), arrived (`at[i] <= t`) processes, the loop picks the one with minimum `at[i]`. strict `<` breaks ties by lower index (`i`), preserving input/pid order even for unsorted arrivals.
+- **idle time handling**: if no process has arrived yet (`idx < 0`), `t++` advances the cpu clock until a process arrives.
+- **non-preemptive execution**: runs the full burst (`d = rt[idx]`), sets `ct[idx] = t`, and prints results in pid order `1..n`.
 - **metrics**: `tat = ct - at`, `wt = tat - bt`, accumulated into `st` and `sw` for averages.
 
 ### sample input & output
@@ -279,26 +282,29 @@ int main() {
     float st = 0, sw = 0;
     printf("n: ");
     scanf("%d", &n);
-    int at[n], bt[n], v[n];
+    int at[n], bt[n], rt[n], ct[n];
     for (int i = 0; i < n; i++) {
-        v[i] = 0;
         printf("p%d at bt: ", i + 1);
         scanf("%d%d", &at[i], &bt[i]);
+        rt[i] = bt[i];
     }
-    printf("pid\tat\tbt\tct\ttat\twt\n");
     while (done < n) {
         int idx = -1;
         for (int i = 0; i < n; i++)
-            if (!v[i] && at[i] <= t && (idx < 0 || bt[i] < bt[idx] || (bt[i] == bt[idx] && at[i] < at[idx])))
+            if (rt[i] > 0 && at[i] <= t && (idx < 0 || bt[i] < bt[idx] || (bt[i] == bt[idx] && at[i] < at[idx])))
                 idx = i;
         if (idx < 0) { t++; continue; }
-        t += bt[idx];
-        v[idx] = 1;
-        done++;
-        int tat = t - at[idx], wt = tat - bt[idx];
+        int d = rt[idx];
+        t += d;
+        rt[idx] -= d;
+        if (rt[idx] == 0) { ct[idx] = t; done++; }
+    }
+    printf("pid\tat\tbt\tct\ttat\twt\n");
+    for (int i = 0; i < n; i++) {
+        int tat = ct[i] - at[i], wt = tat - bt[i];
         st += tat;
         sw += wt;
-        printf("%d\t%d\t%d\t%d\t%d\t%d\n", idx + 1, at[idx], bt[idx], t, tat, wt);
+        printf("%d\t%d\t%d\t%d\t%d\t%d\n", i + 1, at[i], bt[i], ct[i], tat, wt);
     }
     printf("avg tat: %.2f\navg wt: %.2f\n", st / n, sw / n);
 }
@@ -310,19 +316,19 @@ gcc q4_sjf.c -o q4 && ./q4
 ```
 
 ### detailed explanation
-- **`v[n]` array**: tracks whether process `i` has already executed (`0` = pending, `1` = completed).
-- **selection step**: inside `while (done < n)`, scans all uncompleted processes that have already arrived (`at[i] <= t`) and picks `idx` with the smallest burst time `bt[i]`. ties in `bt` break by earlier arrival `at[i]` (and then lower index/pid).
+- **`rt[n]` & `ct[n]` arrays**: tracks remaining burst time (`rt[i] > 0` means pending) and records completion time `ct[idx] = t` for printing in pid order.
+- **selection step**: inside `while (done < n)`, scans all unfinished processes that have already arrived (`at[i] <= t`) and picks `idx` with the smallest burst time `bt[i]`. ties in `bt` break by earlier arrival `at[i]` (and then lower index/pid).
 - **idle cpu**: if no process has arrived yet (`idx < 0`), `t++` advances time until a process arrives.
-- **execution**: runs `idx` completely (`t += bt[idx]`), marks `v[idx] = 1`, increments `done`, and computes `tat` and `wt`.
+- **execution**: runs `idx` completely (`d = rt[idx]`), sets `ct[idx] = t`, and increments `done`.
 
 ### sample input & output
 input: `4`, `(0,6)`, `(1,8)`, `(2,7)`, `(3,3)`
 ```text
 pid	at	bt	ct	tat	wt
 1	0	6	6	6	0
-4	3	3	9	6	3
-3	2	7	16	14	7
 2	1	8	24	23	15
+3	2	7	16	14	7
+4	3	3	9	6	3
 avg tat: 12.25
 avg wt: 6.25
 ```
@@ -358,12 +364,11 @@ int main() {
         for (int i = 0; i < n; i++)
             if (rt[i] > 0 && at[i] <= t && (idx < 0 || rt[i] < rt[idx]))
                 idx = i;
-        t++;
-        if (idx < 0) continue;
-        if (--rt[idx] == 0) {
-            ct[idx] = t;
-            done++;
-        }
+        if (idx < 0) { t++; continue; }
+        int d = 1;
+        t += d;
+        rt[idx] -= d;
+        if (rt[idx] == 0) { ct[idx] = t; done++; }
     }
     printf("pid\tat\tbt\tct\ttat\twt\n");
     for (int i = 0; i < n; i++) {
@@ -382,9 +387,9 @@ gcc q5_srtf.c -o q5 && ./q5
 ```
 
 ### detailed explanation
-- **`rt[n]` (remaining time)**: initialized to `bt[i]`. unlike non-preemptive sjf, the scheduler re-evaluates at every single time unit `t`.
+- **`rt[n]` (remaining time)**: initialized to `bt[i]`. unlike non-preemptive sjf, the scheduler runs one tick at a time (`d = 1`) and re-evaluates at every time unit `t`.
 - **preemption**: at each unit `t`, selects the arrived (`at[i] <= t`), unfinished (`rt[i] > 0`) process with minimum `rt[i]`. if a newly arrived process has smaller burst time than the currently running process's remaining time, it preempts it automatically on the next tick.
-- **completion**: `t` increments by 1; if `--rt[idx] == 0`, the process finished at `t`, so `ct[idx] = t` and `done++`.
+- **completion**: advances `t += d` and decrements `rt[idx] -= d`; when `rt[idx] == 0`, records `ct[idx] = t` and increments `done`.
 - **tie-breaking**: strict `<` keeps the currently lower-indexed/earlier process on a tie, avoiding unnecessary context switches.
 
 ### sample input & output
@@ -419,26 +424,29 @@ int main() {
     float st = 0, sw = 0;
     printf("n: ");
     scanf("%d", &n);
-    int at[n], bt[n], pr[n], v[n];
+    int at[n], bt[n], pr[n], rt[n], ct[n];
     for (int i = 0; i < n; i++) {
-        v[i] = 0;
         printf("p%d at bt pr: ", i + 1);
         scanf("%d%d%d", &at[i], &bt[i], &pr[i]);
+        rt[i] = bt[i];
     }
-    printf("pid\tat\tbt\tpr\tct\ttat\twt\n");
     while (done < n) {
         int idx = -1;
         for (int i = 0; i < n; i++)
-            if (!v[i] && at[i] <= t && (idx < 0 || pr[i] < pr[idx] || (pr[i] == pr[idx] && at[i] < at[idx])))
+            if (rt[i] > 0 && at[i] <= t && (idx < 0 || pr[i] < pr[idx] || (pr[i] == pr[idx] && at[i] < at[idx])))
                 idx = i;
         if (idx < 0) { t++; continue; }
-        t += bt[idx];
-        v[idx] = 1;
-        done++;
-        int tat = t - at[idx], wt = tat - bt[idx];
+        int d = rt[idx];
+        t += d;
+        rt[idx] -= d;
+        if (rt[idx] == 0) { ct[idx] = t; done++; }
+    }
+    printf("pid\tat\tbt\tpr\tct\ttat\twt\n");
+    for (int i = 0; i < n; i++) {
+        int tat = ct[i] - at[i], wt = tat - bt[i];
         st += tat;
         sw += wt;
-        printf("%d\t%d\t%d\t%d\t%d\t%d\t%d\n", idx + 1, at[idx], bt[idx], pr[idx], t, tat, wt);
+        printf("%d\t%d\t%d\t%d\t%d\t%d\t%d\n", i + 1, at[i], bt[i], pr[i], ct[i], tat, wt);
     }
     printf("avg tat: %.2f\navg wt: %.2f\n", st / n, sw / n);
 }
@@ -451,8 +459,8 @@ gcc q6_priority.c -o q6 && ./q6
 
 ### detailed explanation
 - **priority convention**: uses the standard unix/textbook convention where **a smaller integer means higher priority** (`1` > `2` > `3`).
-- **selection**: among unvisited processes with `at[i] <= t`, chooses the one with minimum `pr[i]`; equal priority breaks ties by earlier arrival time `at[i]`, then process order.
-- **non-preemptive run**: adds `bt[idx]` to `t`, marks `v[idx] = 1`, prints metrics, and updates averages.
+- **selection**: among unfinished (`rt[i] > 0`) processes with `at[i] <= t`, chooses the one with minimum `pr[i]`; equal priority breaks ties by earlier arrival time `at[i]`, then process order.
+- **non-preemptive run**: executes the full burst (`d = rt[idx]`), sets `ct[idx] = t`, increments `done`, and prints metrics in pid order.
 
 ### sample input & output
 input: `4`, `(0,5,2)`, `(1,3,1)`, `(2,8,4)`, `(3,6,3)`
@@ -460,8 +468,8 @@ input: `4`, `(0,5,2)`, `(1,3,1)`, `(2,8,4)`, `(3,6,3)`
 pid	at	bt	pr	ct	tat	wt
 1	0	5	2	5	5	0
 2	1	3	1	8	7	4
-4	3	6	3	14	11	5
 3	2	8	4	22	20	12
+4	3	6	3	14	11	5
 avg tat: 10.75
 avg wt: 5.25
 ```
@@ -480,50 +488,36 @@ implement round robin cpu scheduling algorithm.
 ```c
 #include <stdio.h>
 
-struct p { int id, at, bt, rt, ct, inq; };
-
 int main() {
-    int n, tq, done = 0, t = 0, f = 0, r = 0;
+    int n, tq, done = 0, t = 0;
     float st = 0, sw = 0;
     printf("n tq: ");
     scanf("%d%d", &n, &tq);
-    struct p a[n], s;
-    int q[n + 1];
+    int at[n], bt[n], rt[n], ct[n], ord[n];
     for (int i = 0; i < n; i++) {
-        a[i].id = i + 1;
-        a[i].inq = 0;
         printf("p%d at bt: ", i + 1);
-        scanf("%d%d", &a[i].at, &a[i].bt);
-        a[i].rt = a[i].bt;
+        scanf("%d%d", &at[i], &bt[i]);
+        rt[i] = bt[i];
+        ord[i] = 2 * at[i];
     }
-    for (int i = 0; i < n - 1; i++)
-        for (int j = i + 1; j < n; j++)
-            if (a[i].at > a[j].at || (a[i].at == a[j].at && a[i].id > a[j].id))
-                s = a[i], a[i] = a[j], a[j] = s;
     while (done < n) {
-        if (f == r) {
-            for (int i = 0; i < n; i++)
-                if (!a[i].inq && a[i].rt > 0 && a[i].at <= t)
-                    q[r] = i, r = (r + 1) % (n + 1), a[i].inq = 1;
-            if (f == r) { t++; continue; }
-        }
-        int idx = q[f];
-        f = (f + 1) % (n + 1);
-        int d = a[idx].rt < tq ? a[idx].rt : tq;
-        t += d;
-        a[idx].rt -= d;
+        int idx = -1;
         for (int i = 0; i < n; i++)
-            if (!a[i].inq && a[i].rt > 0 && a[i].at <= t)
-                q[r] = i, r = (r + 1) % (n + 1), a[i].inq = 1;
-        if (a[idx].rt > 0) q[r] = idx, r = (r + 1) % (n + 1);
-        else a[idx].ct = t, done++;
+            if (rt[i] > 0 && at[i] <= t && (idx < 0 || ord[i] < ord[idx]))
+                idx = i;
+        if (idx < 0) { t++; continue; }
+        int d = rt[idx] < tq ? rt[idx] : tq;
+        t += d;
+        rt[idx] -= d;
+        if (rt[idx] == 0) { ct[idx] = t; done++; }
+        else ord[idx] = 2 * t + 1;
     }
     printf("pid\tat\tbt\tct\ttat\twt\n");
     for (int i = 0; i < n; i++) {
-        int tat = a[i].ct - a[i].at, wt = tat - a[i].bt;
+        int tat = ct[i] - at[i], wt = tat - bt[i];
         st += tat;
         sw += wt;
-        printf("%d\t%d\t%d\t%d\t%d\t%d\n", a[i].id, a[i].at, a[i].bt, a[i].ct, tat, wt);
+        printf("%d\t%d\t%d\t%d\t%d\t%d\n", i + 1, at[i], bt[i], ct[i], tat, wt);
     }
     printf("avg tat: %.2f\navg wt: %.2f\n", st / n, sw / n);
 }
@@ -535,11 +529,10 @@ gcc q7_round_robin.c -o q7 && ./q7
 ```
 
 ### detailed explanation
-- **circular ready queue `q[n + 1]`**: uses size `n + 1` with front `f` and rear `r` so it never overflows (`f == r` means empty; at most `n` processes sit in the queue at once).
-- **initial sort by `at`**: ensures whenever `t` jumps forward by `d`, iterating `i` from `0` to `n - 1` enqueues newly arrived processes in exact arrival order.
-- **quantum execution**: `d = min(rt[idx], tq)`. advances `t += d` and subtracts `d` from `rt[idx]`.
-- **enqueue order**: any process that arrived during `[t_old, t]` (`!inq && rt > 0 && at <= t`) is enqueued **before** the preempted process `idx` is pushed back to the tail—matching textbook round robin semantics.
-- **idle cpu**: if the ready queue is empty (`f == r`), scans for processes at `t`, and if none have arrived yet, increments `t++`.
+- **no circular queue needed**: `ord[i]` acts as each process's ready-queue order key instead of maintaining a separate circular buffer (`q`, `f`, `r`, `inq`) and sorting step.
+- **arrival vs preemption order (`2 * t` vs `2 * t + 1`)**: initial arrivals start with `ord[i] = 2 * at[i]`, while a preempted process gets `ord[idx] = 2 * t + 1`. therefore, if a new process arrives at exact time `t` when another process's quantum expires at `t`, `2 * t < 2 * t + 1` ensures the new arrival enters ahead of the preempted process—matching textbook round robin semantics.
+- **quantum execution**: `d = min(rt[idx], tq)` advances `t += d` and subtracts `d` from `rt[idx]`.
+- **idle cpu**: if no arrived process is ready (`idx < 0`), `t++` advances the clock until one arrives.
 
 ### sample input & output
 input: `4 2`, `(0,5)`, `(1,4)`, `(2,2)`, `(4,1)`

@@ -16,12 +16,11 @@ int main() {
         for (int i = 0; i < n; i++)
             if (rt[i] > 0 && at[i] <= t && (idx < 0 || rt[i] < rt[idx]))
                 idx = i;
-        t++;
-        if (idx < 0) continue;
-        if (--rt[idx] == 0) {
-            ct[idx] = t;
-            done++;
-        }
+        if (idx < 0) { t++; continue; }
+        int d = 1;
+        t += d;
+        rt[idx] -= d;
+        if (rt[idx] == 0) { ct[idx] = t; done++; }
     }
     printf("pid\tat\tbt\tct\ttat\twt\n");
     for (int i = 0; i < n; i++) {

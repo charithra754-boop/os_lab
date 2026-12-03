@@ -1,30 +1,33 @@
 #include <stdio.h>
 
-struct p { int id, at, bt; };
-
 int main() {
-    int n, t = 0;
+    int n, done = 0, t = 0;
     float st = 0, sw = 0;
     printf("n: ");
     scanf("%d", &n);
-    struct p a[n], s;
+    int at[n], bt[n], rt[n], ct[n];
     for (int i = 0; i < n; i++) {
-        a[i].id = i + 1;
         printf("p%d at bt: ", i + 1);
-        scanf("%d%d", &a[i].at, &a[i].bt);
+        scanf("%d%d", &at[i], &bt[i]);
+        rt[i] = bt[i];
     }
-    for (int i = 0; i < n - 1; i++)
-        for (int j = i + 1; j < n; j++)
-            if (a[i].at > a[j].at || (a[i].at == a[j].at && a[i].id > a[j].id))
-                s = a[i], a[i] = a[j], a[j] = s;
+    while (done < n) {
+        int idx = -1;
+        for (int i = 0; i < n; i++)
+            if (rt[i] > 0 && at[i] <= t && (idx < 0 || at[i] < at[idx]))
+                idx = i;
+        if (idx < 0) { t++; continue; }
+        int d = rt[idx];
+        t += d;
+        rt[idx] -= d;
+        if (rt[idx] == 0) { ct[idx] = t; done++; }
+    }
     printf("pid\tat\tbt\tct\ttat\twt\n");
     for (int i = 0; i < n; i++) {
-        if (t < a[i].at) t = a[i].at;
-        t += a[i].bt;
-        int tat = t - a[i].at, wt = tat - a[i].bt;
+        int tat = ct[i] - at[i], wt = tat - bt[i];
         st += tat;
         sw += wt;
-        printf("%d\t%d\t%d\t%d\t%d\t%d\n", a[i].id, a[i].at, a[i].bt, t, tat, wt);
+        printf("%d\t%d\t%d\t%d\t%d\t%d\n", i + 1, at[i], bt[i], ct[i], tat, wt);
     }
     printf("avg tat: %.2f\navg wt: %.2f\n", st / n, sw / n);
 }
